@@ -19,7 +19,7 @@ Tiempo estimado: unos 90 minutos la primera vez. Los comandos se ejecutan en la 
 | Parámetro | Valor recomendado | Motivo |
 |---|---|---|
 | AMI | Ubuntu Server 24.04 LTS (o 22.04) | Docker y Python 3 disponibles por `apt` |
-| Tipo | **t3.large** (2 vCPU, 8 GiB). Si alcanza el presupuesto, t3.xlarge | Kafka (fast-data-dev), Spark y HDFS juntos necesitan entre 5 y 6 GiB. Una t3.small no alcanza |
+| Tipo | **m7i-flex.large** (2 vCPU, 8 GiB, capa gratuita) o t3.large | Kafka (fast-data-dev), Spark y HDFS juntos necesitan entre 5 y 6 GiB. Una t3.small no alcanza |
 | Disco | 30 GiB gp3 | Imágenes Docker (~8 GiB), caché Maven y datos |
 | Security Group | SSH 22 solo desde **Mi IP**. Opcional: 8080 (Spark UI) y 3030 (Kafka UI) solo desde Mi IP | Kafka 9092 no se expone: el productor corre en la misma instancia |
 | Par de claves | `bigdata.pem` (**no subirlo al repo**) | |

@@ -1,8 +1,8 @@
 ---
 title: "Calidad del aire y radiación UV en ciudades de Chile: prototipo Big Data con Kafka y Spark en AWS EC2"
 subtitle: "Examen final – Big Data · Universidad de Las Américas (UDLA)"
-author: "[Nombre Apellido 1] · [Nombre Apellido 2] · [Nombre Apellido 3]"
-date: "Diciembre de 2026 · Repositorio: https://github.com/[USUARIO]/Hadoop"
+author: "Luis Briones · Modalidad presencial"
+date: "Diciembre de 2026 · Repositorio: https://github.com/luisbrite493-maker/Hadoop · Dashboard: https://datastudio.google.com/reporting/4775a616-1daf-40b6-b00a-12e7ab585805"
 lang: es-CL
 ---
 
@@ -22,12 +22,12 @@ lang: es-CL
 
 | Decisión | Justificación y consecuencia |
 |---|---|
-| **EC2 t3.large** (2 vCPU, 8 GiB), Ubuntu 24.04, 30 GiB gp3 y 4 GiB de swap | Kafka *fast-data-dev* (unos 1,5–2 GiB), Spark *master/worker* y HDFS ocupan entre 5 y 6 GiB; una t3.small (2 GiB) termina en OOM. El swap da margen ante picos, a costa de mayor latencia si se usa. |
+| **EC2 m7i-flex.large** (2 vCPU, 8 GiB, elegible en la capa gratuita), Ubuntu 24.04, 30 GiB gp3 y 4 GiB de swap, región us-east-1 | Kafka *fast-data-dev* (unos 1,5–2 GiB), Spark *master/worker* y HDFS ocupan entre 5 y 6 GiB; la t3.micro gratuita (1 GiB) termina en OOM. Se eligió la única instancia gratuita con 8 GiB. El swap da margen ante picos, a costa de mayor latencia si se usa. 30 GiB de disco alojan unos 10 GiB de imágenes Docker. |
 | **Subconjunto de servicios** del `docker-compose.yml` del fork (namenode, datanode, zookeeper, kafka, spark-master, spark-worker) | Mantiene la infraestructura del curso sin agotar memoria. Hive, Hue, NiFi y StreamSets siguen definidos (`COMPLETO=1`), pero el flujo no los necesita. |
 | **Spark 2.4.0 / Scala 2.11** del contenedor y conector `spark-sql-kafka-0-10_2.11:2.4.0` | Es la versión de la imagen `bde2020`. El conector debe coincidir con Spark y Scala. Se usa `--master local[2]` dentro de `spark-master`, igual que en las guías, con un único proceso y paralelismo 2. |
-| **Productor en el anfitrión** (Python 3, venv) | El contenedor Spark tiene un Python antiguo. El anfitrión alcanza al broker por la IP anunciada `172.27.1.16:9092` de la red `net_pet`, de modo que el puerto 9092 no se expone a Internet. |
+| **Productor en el anfitrión** (Python 3, venv) | El contenedor Spark tiene un Python antiguo. El anfitrión alcanza al broker por la IP anunciada `172.27.1.16:9092` de la red `net_pet`. Como la imagen `fast-data-dev:latest` ignora `KAFKA_ADVERTISED_HOST_NAME`, se agregó `ADV_HOST: 172.27.1.16`. |
 | **Volumen bind** `./proyecto/datos ⇄ /data/proyecto` y código montado en solo lectura | Eventos, checkpoint y resultados sobreviven a Ctrl+C, `restart` y `down/up`. Además quedan accesibles desde EC2 sin `docker cp`. Se usan rutas `file://` explícitas porque el contenedor define `fs.defaultFS=hdfs://namenode:8020`. |
-| **Security Group** con SSH 22 solo desde la IP propia | Superficie mínima. Las UIs (8080, 3030) se abren temporalmente para la demo. |
+| **Security Group** con solo el puerto 22 abierto | La regla «Mi IP» registró la dirección IPv6 del equipo, mientras la conexión salía por IPv4, lo que impedía el acceso. Se dejó SSH 0.0.0.0/0 protegido por el par de claves. Kafka (9092) y las UIs no se exponen. |
 
 **Restricciones.** Hay un solo broker con factor de replicación 1, así que no hay tolerancia a fallos del broker. Spark corre en modo local y no aprovecha el *worker*. La instancia se apaga después de la demostración, por lo que el flujo es por cortes y no un servicio permanente.
 
@@ -49,9 +49,9 @@ lang: es-CL
 
 `indicadores.py` escribe 4 salidas JSON por línea (`coalesce(1)`) en `/data/proyecto/resultados/`: `indicador_pm25_ciudad`, `indicador_uv_ciudad`, `serie_diaria` (ciudad × día, con la marca `incluye_pronostico`) y `resumen_corte` (registros leídos, válidos, duplicados, únicos, valores anulados y `fecha_corte`). Gracias al volumen, los mismos archivos están en `~/Hadoop/proyecto/datos/resultados` de la instancia. La extracción puede hacerse por `scp` o directamente por el publicador. `05_indicadores.sh` copia un ejemplo de cada salida a `proyecto/ejemplos_json/`, que queda versionado.
 
-**Automatización.** `publicar_sheets.py` lee los `part-*.json`, genera CSV de respaldo (para la importación manual) y, mediante la Google Sheets API con una cuenta de servicio cuya clave vive fuera del repositorio, reemplaza las pestañas `Indicador_PM25`, `Indicador_UV`, `Serie_Diaria` y `Resumen_Corte`. También agrega una fila a `Historial_Cortes`. El script no calcula nada: solo traslada valores. `pipeline_automatico.sh` encadena productor → captura `once` → indicadores → publicación → verificación sin pasos manuales, y puede programarse con cron. En Looker Studio, las fuentes de Google Sheets reflejan el nuevo corte al usar «Actualizar datos», sujeto a la caché del conector.
+**Automatización.** `publicar_sheets.py` lee los `part-*.json` y genera CSV de respaldo (para la importación manual). Luego envía las cuatro tablas en un POST HTTPS a una aplicación web de Google Apps Script (`apps_script_receptor.gs`) instalada en la propia hoja, protegida por una clave compartida que vive solo en `.env.local`. Se descartó la cuenta de servicio de la Sheets API porque Google bloquea la creación de claves en proyectos nuevos (política `iam.disableServiceAccountKeyCreation`). El receptor reemplaza las pestañas `Indicador_PM25`, `Indicador_UV`, `Serie_Diaria` y `Resumen_Corte`, agrega una fila a `Historial_Cortes` y devuelve los valores releídos de la hoja, que el script compara con los JSON. El script no calcula nada: solo traslada valores. `pipeline_automatico.sh` encadena productor → captura `once` → indicadores → publicación → verificación sin pasos manuales, y puede programarse con cron. En Looker Studio, las fuentes de Google Sheets reflejan el nuevo corte al usar «Actualizar datos», sujeto a la caché del conector.
 
-**Dashboard.** Tiene 3 visualizaciones: (V1) barras de `pct_dias_sobre_guia_oms` por ciudad ordenadas de norte a sur, con una tabla de días sobre la norma chilena; (V2) barras de `horas_uv_muy_alto_prom_dia` y `uv_max_periodo` por ciudad; (V3) una serie temporal de `pm25_24h` por ciudad con un filtro y una referencia de 15 µg/m³. Las tarjetas muestran `mediciones_unicas` y `fecha_corte`, junto con una nota de que se trata de un corte por lotes.
+**Dashboard (Looker Studio, público).** Tiene 3 visualizaciones: (V1) barras horizontales de `pct_dias_sobre_guia_oms` para las 14 ciudades; (V2) columnas de `horas_uv_muy_alto_prom_dia` por ciudad; (V3) una serie temporal de `pm25_24h` (media) por fecha con desglose por ciudad. Todas leen directamente los valores calculados por Spark, sin campos calculados en Looker.
 
 # 6. Validación, limitaciones y conclusiones
 
@@ -61,15 +61,17 @@ lang: es-CL
 
 | Comprobación | Valor observado | Fuente |
 |---|---|---|
-| Eventos publicados en Kafka (suma de offsets finales) | **[completar]** | `07_verificar.sh` |
-| Registros leídos / válidos / únicos en Spark | **[completar]** | `resumen_corte` |
-| Duplicados eliminados / valores anulados | **[completar]** | `resumen_corte` |
-| Ciudades con I1 e I2 | **[completar]** / 14 | JSON |
-| Ejemplo: `pct_dias_sobre_guia_oms` de [ciudad] en Spark = JSON = Sheets = Looker | **[completar]** | consola, JSON, Sheets, Looker |
-| Verificación automática Sheets vs JSON | **[OK / n diferencias]** | `06_publicar_sheets.sh --verificar` |
-| Archivos disponibles tras `docker compose restart spark-master` | **[sí/no]** | `07_verificar.sh` |
+| Eventos publicados en Kafka (1 ciclo: 14 ciudades × 192 h) | 2.688 en 3 particiones | salida del productor |
+| Registros leídos / válidos / únicos en Spark | 2.688 / 2.688 / 2.688 | `resumen_corte` |
+| Inválidos / duplicados / valores anulados (primer corte) | 0 / 0 / 0 | `resumen_corte` |
+| Rango temporal | 2026-11-24T00:00 a 2026-12-01T23:00 | `resumen_corte` |
+| Ciudades con I1 e I2 | 14 / 14 (7 días válidos cada una) | JSON |
+| Ejemplo: `pct_dias_sobre_guia_oms` de Rancagua en Spark = JSON = Sheets = Looker | 28,6 en las cuatro etapas | consola, JSON, Sheets, Looker |
+| Verificación automática Sheets vs JSON (14 ciudades × 5 campos) | OK – valores idénticos | `06_publicar_sheets.sh --verificar` |
 
-**Dificultades.** Hubo que compatibilizar el código Spark con la versión 2.4 y con el Python 2/3 del contenedor (sin f-strings y con API 2.4). Las rutas locales chocaban con `fs.defaultFS` apuntando a HDFS, lo que se resolvió con el prefijo `file://`. También hubo que tener en cuenta la memoria de la instancia y los permisos de los archivos escritos como root por el contenedor.
+**Resultados.** Santiago y Calama superaron la guía OMS de PM2.5 el 100 % de los días evaluados (promedios de 23,68 y 18,53 µg/m³), Rancagua el 28,6 % y La Serena el 14,3 %. Ninguna ciudad superó la norma chilena de 50 µg/m³, algo coherente con el verano, cuando no se usa calefacción a leña. En UV, 11 de 14 ciudades alcanzaron la categoría «extremo». Calama encabeza con 6 h diarias con UV ≥ 8 y un máximo de 18,65, y Coyhaique es la única con menos de 1 h diaria. Los indicadores confirman el contraste planteado: en verano, el riesgo dominante en todo el país es la radiación UV.
+
+**Dificultades.** (1) El productor fallaba con `KafkaTimeoutError: Failed to update metadata` porque `fast-data-dev:latest` anunciaba el hostname interno del contenedor; se corrigió con `ADV_HOST` y se verificó con `kafka-broker-api-versions`. (2) Google bloqueó las claves de cuenta de servicio, por lo que la publicación se rediseñó con un receptor Apps Script. (3) La regla SSH «Mi IP» quedó en IPv6. (4) Hubo que compatibilizar el código con Spark 2.4 y el Python del contenedor, y usar rutas `file://` porque `fs.defaultFS` apunta a HDFS.
 
 **Limitaciones.** (1) Los valores de Open-Meteo son estimaciones del modelo CAMS, con unos 40 km de resolución, y no mediciones de estaciones SINCA; pueden subestimar los episodios locales de leña. (2) Hay un solo broker con RF = 1 y Spark en modo local, sin alta disponibilidad. (3) La entrega de extremo a extremo es *at-least-once*, y la unicidad se garantiza en la etapa batch. (4) El dashboard depende de la latencia del conector y no constituye monitoreo en tiempo real.
 

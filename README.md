@@ -4,17 +4,15 @@
 **Examen final – Big Data – Universidad de Las Américas (UDLA)**
 Fork de [juliopez/Hadoop](https://github.com/juliopez/Hadoop) desplegado en AWS EC2.
 
-| Integrante | Rol principal |
+| Integrante | Rol |
 |---|---|
-| `[Nombre Apellido 1]` | Infraestructura AWS/Docker, Kafka |
-| `[Nombre Apellido 2]` | Procesamiento Spark e indicadores |
-| `[Nombre Apellido 3]` | Publicación Sheets/Looker, informe |
+| **Luis Briones** | Desarrollo completo (individual) · modalidad presencial |
 
 | Entregable | Enlace |
 |---|---|
-| 📊 Dashboard Looker Studio (público) | `[PEGAR_ENLACE_LOOKER]` |
+| 📊 Dashboard Looker Studio (público) | https://datastudio.google.com/reporting/4775a616-1daf-40b6-b00a-12e7ab585805 |
 | 📄 Informe técnico (PDF, ≤ 8 págs.) | [docs/informe/informe_tecnico.pdf](docs/informe/informe_tecnico.pdf) |
-| 🎥 Video demostrativo (solo modalidad online) | `[PEGAR_ENLACE_VIDEO]` |
+| 🎥 Video demostrativo | No aplica: modalidad presencial (presentación en vivo el 2 de diciembre de 2026) |
 | 🛠️ Guía de despliegue paso a paso | [docs/GUIA_DESPLIEGUE.md](docs/GUIA_DESPLIEGUE.md) |
 | 🎬 Guion de la demostración (10 min) | [docs/GUION_DEMO.md](docs/GUION_DEMO.md) |
 | 🧱 README original de la infraestructura | [README_INFRAESTRUCTURA.md](README_INFRAESTRUCTURA.md) |
@@ -47,7 +45,7 @@ Open-Meteo API ──HTTP──► productor_calidad_aire.py (anfitrión EC2, ve
      I1 excedencia PM2.5 · I2 exposición UV  ──►  resultados/*.json
                               │
                               ▼
-   publicar_sheets.py (Google Sheets API) ──► Google Sheets ──► Looker Studio
+   publicar_sheets.py ──HTTPS POST──► Apps Script (receptor) ──► Google Sheets ──► Looker Studio
 ```
 
 ## 3. Indicadores (calculados en Spark, no en Sheets ni Looker)
@@ -68,6 +66,7 @@ proyecto/
 ├── spark/captura_streaming.py            Kafka → JSON (Structured Streaming)
 ├── spark/indicadores.py                  JSON → 2 indicadores → JSON (batch)
 ├── publicacion/publicar_sheets.py        JSON → Google Sheets (+ CSV + verificación)
+├── publicacion/apps_script_receptor.gs   receptor web en la hoja (sin claves de Google Cloud)
 ├── scripts/                              00…07 paso a paso + pipeline_automatico.sh
 ├── ejemplos_json/                        JSON reales producidos por Spark (copiados por 05_indicadores.sh)
 ├── datos/                                volumen persistente (no versionado)
@@ -113,10 +112,17 @@ git clone https://github.com/<USUARIO>/Hadoop.git && cd Hadoop
 
 `/data/proyecto` es un *bind mount* de `./proyecto/datos`. Los archivos sobreviven a Ctrl+C, a `docker compose restart` y a `docker compose down`/`up`. Para extraerlos a otro equipo: `scp -i clave.pem -r ubuntu@<IP>:~/Hadoop/proyecto/datos/resultados .`
 
-## 7. Seguridad
+## 7. Resultados del corte en AWS (1 de diciembre de 2026)
 
-No se versionan credenciales: `.env.local`, la cuenta de servicio de Google y `*.pem` están en `.gitignore`. Las contraseñas de `hadoop-hive.env` son los valores docentes del repositorio original. El Security Group de EC2 solo abre el puerto 22, y opcionalmente 8080/3030 para la IP propia.
+Se procesaron 2.688 eventos (14 ciudades × 192 horas, del 24/11 al 01/12) sin registros inválidos.
+- **I1 (PM2.5):** Santiago y Calama superaron la guía OMS (15 µg/m³) el 100 % de los días evaluados, Rancagua el 28,6 % y La Serena el 14,3 %. Ninguna ciudad superó la norma chilena (50 µg/m³). Santiago registró el máximo diario: 32,68 µg/m³.
+- **I2 (UV):** 11 de 14 ciudades alcanzaron la categoría OMS «extremo». Calama promedió 6 horas diarias con UV ≥ 8 y alcanzó un máximo de 18,65.
+- Verificación automática Spark (JSON) vs Google Sheets: **OK – valores idénticos**.
 
-## 8. Limitaciones
+## 8. Seguridad
+
+No se versionan credenciales: `.env.local` (URL y clave del Apps Script), cuentas de servicio y `*.pem` están en `.gitignore`. Las contraseñas de `hadoop-hive.env` son los valores docentes del repositorio original. El Security Group de EC2 solo abre el puerto 22, y opcionalmente 8080/3030 para la IP propia.
+
+## 9. Limitaciones
 
 Los datos de Open-Meteo son estimaciones del modelo CAMS (resolución aproximada de 40 km), no mediciones de estaciones del SINCA. Kafka funciona con un solo broker y factor de replicación 1. El dashboard se actualiza por corte: no es monitoreo en tiempo real. Más detalle en el informe.
