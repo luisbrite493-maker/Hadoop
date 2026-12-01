@@ -11,6 +11,12 @@ Looker Studio que el dashboard se actualiza con cada ejecucion.
 
 No calcula indicadores: solo traslada los valores producidos por Spark.
 
+Dos modos de envio (se elige automaticamente):
+    A) Apps Script (recomendado si Google bloquea las claves de cuenta de servicio):
+       APPS_SCRIPT_URL y APPS_SCRIPT_CLAVE -> POST HTTPS a apps_script_receptor.gs
+    B) Google Sheets API con cuenta de servicio (gspread):
+       SHEETS_ID y GOOGLE_APPLICATION_CREDENTIALS
+
 Uso:
     python publicar_sheets.py                    # CSV + Sheets
     python publicar_sheets.py --solo-csv         # solo CSV (transferencia manual)
@@ -20,6 +26,8 @@ Variables de entorno:
     DATA_DIR_HOST                   carpeta de datos (default: ../datos)
     SHEETS_ID                       ID de la hoja (parte de la URL entre /d/ y /edit)
     GOOGLE_APPLICATION_CREDENTIALS  JSON de la cuenta de servicio (NUNCA subir al repo)
+    APPS_SCRIPT_URL                 URL /exec de la aplicacion web Apps Script
+    APPS_SCRIPT_CLAVE               clave compartida definida en el Apps Script
 """
 import argparse
 import csv
@@ -129,6 +137,38 @@ def verificar(hoja, datos):
     return errores
 
 
+def publicar_apps_script(url, clave, matrices):
+    """Envia todas las tablas en un POST a la aplicacion web Apps Script."""
+    import requests
+    cuerpo = {"clave": clave, "tablas": matrices, "historial": matrices["Resumen_Corte"]}
+    r = requests.post(url, json=cuerpo, timeout=120)   # Apps Script responde via redireccion 302
+    r.raise_for_status()
+    try:
+        resp = r.json()
+    except ValueError:
+        sys.exit("[ERROR] Apps Script no devolvio JSON. Revise que la implementacion sea "
+                 "'Aplicacion web' con acceso 'Cualquier usuario' y que la URL termine en /exec.\n"
+                 + r.text[:300])
+    if not resp.get("ok"):
+        sys.exit(f"[ERROR] Apps Script rechazo el envio: {resp.get('error')}")
+    for titulo, matriz in matrices.items():
+        print(f"  Sheets <- {titulo}: {len(matriz) - 1} filas")
+    print("  Sheets <- Historial_Cortes: +1 fila")
+    print(f"[publicar] listo: {resp.get('url', '')}")
+    return resp["tablas"]
+
+
+def verificar_releidas(releidas, datos):
+    """Compara lo que Apps Script releyo de la hoja con los JSON de Spark."""
+    class _Hoja:
+        def worksheet(self, titulo):
+            filas = releidas.get(titulo, [[]])
+            enc = filas[0]
+            registros = [dict(zip(enc, f)) for f in filas[1:]]
+            return type("WS", (), {"get_all_records": lambda self, **k: registros})()
+    return verificar(_Hoja(), datos)
+
+
 def main():
     p = argparse.ArgumentParser(description="Publica los resultados JSON de Spark en Google Sheets")
     p.add_argument("--sheets-id", default=os.getenv("SHEETS_ID"))
@@ -148,8 +188,17 @@ def main():
     if args.solo_csv:
         print("[publicar] modo --solo-csv: importe los CSV manualmente en Google Sheets.")
         return 0
+
+    url_as = os.getenv("APPS_SCRIPT_URL")
+    if url_as:
+        print("[publicar] modo Apps Script")
+        releidas = publicar_apps_script(url_as, os.getenv("APPS_SCRIPT_CLAVE", ""), matrices)
+        if args.verificar:
+            return 1 if verificar_releidas(releidas, datos) else 0
+        return 0
+
     if not args.sheets_id:
-        sys.exit("[ERROR] Defina SHEETS_ID o use --sheets-id (o --solo-csv)")
+        sys.exit("[ERROR] Defina APPS_SCRIPT_URL (o SHEETS_ID) en proyecto/.env.local, o use --solo-csv")
 
     hoja = abrir_hoja(args.sheets_id)
     for titulo, matriz in matrices.items():

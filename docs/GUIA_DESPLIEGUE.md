@@ -57,7 +57,17 @@ En la terminal 1 deberías ver avanzar los micro-lotes. Luego deténla con **Ctr
 ./proyecto/scripts/07_verificar.sh
 ```
 
-## Paso 5 — Google Sheets (cuenta de servicio, una vez)
+## Paso 5 — Google Sheets
+
+### Opción A (usada en este proyecto): receptor Google Apps Script
+Google bloquea por defecto la creación de claves de cuentas de servicio en proyectos nuevos (política `iam.disableServiceAccountKeyCreation`). Por eso la transferencia automatizada usa una aplicación web de Apps Script:
+1. Crea la hoja `CalidadAire_Kafka_Spark` y abre **Extensiones → Apps Script**.
+2. Pega `proyecto/publicacion/apps_script_receptor.gs`, cambia `CLAVE` por un texto secreto propio y guarda.
+3. Ve a **Implementar → Nueva implementación → Aplicación web**, con *Ejecutar como: Yo* y *Quién tiene acceso: Cualquier usuario*. Autoriza y copia la URL `/exec`.
+4. En EC2: `cp proyecto/.env.local.example proyecto/.env.local` y completa `APPS_SCRIPT_URL` y `APPS_SCRIPT_CLAVE`.
+5. Ejecuta `./proyecto/scripts/06_publicar_sheets.sh --verificar`.
+
+### Opción B: cuenta de servicio (si tu proyecto de Google Cloud lo permite)
 
 1. Entra a https://console.cloud.google.com/, crea un proyecto llamado `bigdata-udla`.
 2. Ve a **APIs y servicios → Biblioteca** y habilita **Google Sheets API** y **Google Drive API**.

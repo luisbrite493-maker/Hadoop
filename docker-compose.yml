@@ -196,6 +196,9 @@ services:
       - "3030:3030"
     environment:
       KAFKA_ADVERTISED_HOST_NAME: 172.27.1.16
+      # [Proyecto final] fast-data-dev:latest usa ADV_HOST para anunciar el broker;
+      # sin esto anuncia el hostname interno del contenedor y el productor del
+      # anfitrion EC2 falla con "Failed to update metadata".
       ADV_HOST: 172.27.1.16
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
     volumes:
