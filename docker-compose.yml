@@ -85,6 +85,15 @@ services:
     image: bde2020/spark-master:2.4.0-hadoop2.7
     container_name: spark-master
     restart: unless-stopped
+    # [Proyecto final] Volumenes agregados:
+    #  - datos: JSON de eventos, checkpoints y resultados de Spark persisten en el
+    #    anfitrion EC2 (./proyecto/datos) aunque se detenga Spark o se recree el contenedor.
+    #  - spark: codigo PySpark montado en solo lectura (sin docker cp).
+    #  - spark_ivy: cache del conector spark-sql-kafka (se descarga una sola vez).
+    volumes:
+      - ./proyecto/datos:/data/proyecto
+      - ./proyecto/spark:/opt/proyecto/spark:ro
+      - spark_ivy:/root/.ivy2
     ports:
       - "8080:8080"
       - "7077:7077"
@@ -187,6 +196,7 @@ services:
       - "3030:3030"
     environment:
       KAFKA_ADVERTISED_HOST_NAME: 172.27.1.16
+      ADV_HOST: 172.27.1.16
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
     volumes:
       - kafka_data:/data
@@ -244,6 +254,7 @@ networks:
 
 
 volumes:
+  spark_ivy:
   namenode_data:
   datanode_data:
   hive_metastore_data:

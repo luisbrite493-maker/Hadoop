@@ -1,536 +1,122 @@
-# Hadoop / Docker Compose by @juliopez
+# Calidad del aire y radiación UV en ciudades de Chile
+### Prototipo Big Data: Open-Meteo → Kafka → Spark → JSON → Google Sheets → Looker Studio
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.18968437.svg)](https://doi.org/10.5281/zenodo.18968437)
+**Examen final – Big Data – Universidad de Las Américas (UDLA)**
+Fork de [juliopez/Hadoop](https://github.com/juliopez/Hadoop) desplegado en AWS EC2.
 
-![License](https://img.shields.io/badge/license-GPL--2.0-blue)
-![Status](https://img.shields.io/badge/status-active-green)
+| Integrante | Rol principal |
+|---|---|
+| `[Nombre Apellido 1]` | Infraestructura AWS/Docker, Kafka |
+| `[Nombre Apellido 2]` | Procesamiento Spark e indicadores |
+| `[Nombre Apellido 3]` | Publicación Sheets/Looker, informe |
 
-Infraestructura educativa para experimentación con **Big Data** basada
-en Docker Compose.
+| Entregable | Enlace |
+|---|---|
+| 📊 Dashboard Looker Studio (público) | `[PEGAR_ENLACE_LOOKER]` |
+| 📄 Informe técnico (PDF, ≤ 8 págs.) | [docs/informe/informe_tecnico.pdf](docs/informe/informe_tecnico.pdf) |
+| 🎥 Video demostrativo (solo modalidad online) | `[PEGAR_ENLACE_VIDEO]` |
+| 🛠️ Guía de despliegue paso a paso | [docs/GUIA_DESPLIEGUE.md](docs/GUIA_DESPLIEGUE.md) |
+| 🎬 Guion de la demostración (10 min) | [docs/GUION_DEMO.md](docs/GUION_DEMO.md) |
+| 🧱 README original de la infraestructura | [README_INFRAESTRUCTURA.md](README_INFRAESTRUCTURA.md) |
 
-Este repositorio proporciona un entorno reproducible que integra
-**Hadoop/HDFS, Spark, Hive, Hue, Zeppelin, Kafka, ZooKeeper, NiFi y
-StreamSets**, orientado al aprendizaje, laboratorios y demostraciones
-técnicas.
+---
 
-> **Versión 2.0.0 (2026):** incorpora persistencia explícita para los
-> componentes que almacenan estado y una configuración actualizada de
-> Apache NiFi 2.12.0.
+## 1. Problema y API
 
-📺 **Video de instalación y configuración:**\
-https://youtu.be/qjjBWUUJq3s
+En Chile, la contaminación por material particulado fino (PM2.5) es crítica en las ciudades del centro-sur, donde se usa leña para calefaccionar. En el norte, la radiación UV alcanza niveles extremos en verano. El prototipo integra ambos riesgos ambientales en un mismo flujo de datos para **14 ciudades, de Arica a Coyhaique**, y entrega dos indicadores comparables entre ciudades.
 
-⭐ Si este repositorio te resulta útil para estudiar o practicar,
-considera darle una estrella.
+**API:** [Open-Meteo Air Quality](https://open-meteo.com/en/docs/air-quality-api), basada en el modelo CAMS de Copernicus. Es pública, no requiere API key y entrega series horarias de `pm2_5`, `pm10` y `uv_index` por coordenada. Es distinta de la API USGS que se usó en clases y en el Ejercicio 4.
 
-------------------------------------------------------------------------
+## 2. Arquitectura
 
-## Principales mejoras de la versión 2.0.0
-
-La versión 2.0.0 mantiene la arquitectura docente original, pero corrige un
-problema importante: en la versión anterior parte de la información
-podía quedar almacenada únicamente dentro del filesystem de los
-contenedores.
-
-La nueva configuración incorpora almacenamiento persistente para los
-componentes que lo requieren, entre ellos:
-
--   **HDFS:** persistencia de NameNode y DataNode.
--   **Hive:** persistencia del Hive Metastore mediante PostgreSQL.
--   **NiFi:** persistencia de configuración, estado y repositorios.
--   **Kafka y ZooKeeper:** persistencia de sus datos.
--   **Zeppelin:** persistencia de notebooks.
--   **StreamSets:** persistencia de datos.
--   **MySQL:** persistencia de la base de datos utilizada por el
-    entorno.
-
-Esto permite detener y recrear los contenedores mediante Docker Compose
-sin perder los datos persistentes, siempre que **no se eliminen
-expresamente los volúmenes**.
-
-> `docker compose down` elimina los contenedores y la red, pero conserva
-> los volúmenes.\
-> **No utilice `docker compose down -v` si desea conservar los datos.**
-
-------------------------------------------------------------------------
-
-## Requisitos
-
-Antes de comenzar debe disponer de:
-
--   Docker Engine.
--   Docker Compose v2.
--   Git, si desea clonar el repositorio.
--   Puertos necesarios disponibles en el equipo o instancia.
--   En AWS EC2, reglas del Security Group habilitadas únicamente para
-    los servicios que necesite exponer.
-
-------------------------------------------------------------------------
-
-## Archivos principales
-
-La infraestructura actual utiliza:
-
-``` text
-docker-compose.yml
-hadoop-hive.env
 ```
-
-El archivo `.env` concentra los parámetros que pueden variar entre
-instalaciones.
-
-Para Apache NiFi, revise especialmente:
-
-``` text
-NIFI_PROXY_HOST=REEMPLAZAR_POR_IP_PUBLICA_EC2:9999
-NIFI_USERNAME=admin
-NIFI_PASSWORD=NifiLab2026!Secure
-```
-
-Para una instalación exclusivamente local puede utilizar:
-
-``` text
-NIFI_PROXY_HOST=localhost:9999
-```
-
-En AWS EC2 reemplace el valor por la **IP pública o DNS público de la
-instancia**, seguido de `:9999`.
-
-------------------------------------------------------------------------
-
-## Puesta en marcha
-
-Clone o descargue este repositorio y sitúese en el directorio que
-contiene los archivos de la infraestructura.
-
-Levante el entorno con:
-
-``` bash
-sudo docker compose \
-  -f docker-compose.yml \
-  --env-file hadoop-hive.env \
-  up -d
-```
-
-Compruebe los servicios:
-
-``` bash
-sudo docker ps \
-  --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
-```
-
-Los contenedores `namenode` y `datanode` deberían terminar mostrando
-estado `healthy`.
-
-------------------------------------------------------------------------
-
-## Detener y volver a iniciar la infraestructura
-
-Para detener y eliminar los contenedores conservando los volúmenes:
-
-``` bash
-sudo docker compose \
-  -f docker-compose.yml \
-  --env-file hadoop-hive.env \
-  down
-```
-
-Para volver a crearlos:
-
-``` bash
-sudo docker compose \
-  -f docker-compose.yml \
-  --env-file hadoop-hive.env \
-  up -d
-```
-
-### Importante sobre persistencia
-
-Los datos persistentes están desacoplados del ciclo de vida de los
-contenedores mediante volúmenes Docker.
-
-Por ello:
-
-``` text
-docker compose down
-        ↓
-se eliminan los contenedores
-        ↓
-los volúmenes permanecen
-        ↓
-docker compose up -d
-        ↓
-se recrean los contenedores
-        ↓
-los datos vuelven a estar disponibles
-```
-
-Esto no significa que los datos sean independientes del equipo
-anfitrión. Si se elimina la máquina, la instancia EC2 o el
-almacenamiento físico que contiene los volúmenes Docker, los datos
-también pueden desaparecer.
-
-------------------------------------------------------------------------
-
-## Interfaces web
-
-En un navegador utilice `localhost` para una instalación local o la
-IP/DNS de la instancia cuando trabaje en AWS.
-
-  |Servicio                    |  Puerto | Ejemplo local|
-  |----------------------------|---------|--------------------------------|
-  |Hadoop NameNode             |   50070 |`http://localhost:50070`|
-  |Spark Master                |    8080 |`http://localhost:8080`|
-  |Spark Worker                |    8081 |`http://localhost:8081`|
-  |Hue                         |    8888 |`http://localhost:8888`|
-  |Apache NiFi                 |    9999 |`https://localhost:9999/nifi/`|
-  |Kafka UI/servicio expuesto  |    3030 |`http://localhost:3030`|
-  |StreamSets                  |   18630 |`http://localhost:18630`|
-  |Zeppelin                    |   19090 |`http://localhost:19090`|
-
-### Credenciales de laboratorio
-
-Las credenciales incluidas en este repositorio son **valores predeterminados intencionales para fines docentes**. No deben reutilizarse para proteger servicios reales ni despliegues expuestos a Internet. En entornos externos al laboratorio, reemplácelas mediante variables de entorno antes de iniciar los contenedores.
-
-**NiFi**
-
-``` text
-Usuario: admin
-Contraseña: NifiLab2026!Secure
-```
-
-Las credenciales pueden modificarse en `hadoop-hive.env`.
-
-**Hue**
-
-En el primer acceso puede solicitar la creación de una cuenta. Para el
-laboratorio puede utilizar `admin`.
-
-**StreamSets**
-
-``` text
-Usuario: admin
-Contraseña: admin
-```
-
-------------------------------------------------------------------------
-
-## Apache NiFi 2.12.0
-
-Esta versión utiliza HTTPS. Docker publica el puerto `9999` del host
-hacia el puerto HTTPS `8443` del contenedor.
-
-La configuración utiliza:
-
-``` text
-NIFI_WEB_HTTPS_HOST=0.0.0.0
-NIFI_WEB_PROXY_HOST=${NIFI_PROXY_HOST}
-```
-
-Puede comprobar el acceso local mediante:
-
-``` bash
-curl -k -I https://localhost:9999/nifi/
-```
-
-Una configuración correcta debería responder con:
-
-``` text
-HTTP/2 200
-```
-
-El navegador puede advertir que el certificado no es de confianza debido
-al certificado autofirmado utilizado en el entorno de laboratorio.
-
-------------------------------------------------------------------------
-
-## Uso de HDFS
-
-Puede ejecutar comandos HDFS desde el NameNode:
-
-``` bash
-sudo docker exec -it namenode bash
-```
-
-Ejemplos:
-
-``` bash
-hdfs dfs -ls /
-hdfs dfs -mkdir -p /curso/datos
-hdfs dfs -ls /curso
-```
-
-Recuerde que el filesystem Linux del contenedor y HDFS son espacios
-diferentes:
-
-``` text
-ls /
-```
-
-consulta el filesystem Linux, mientras que:
-
-``` text
-hdfs dfs -ls /
-```
-
-consulta HDFS.
-
-------------------------------------------------------------------------
-
-## Uso de Hive
-
-Ingrese al contenedor:
-
-``` bash
-sudo docker exec -it hive-server bash
-```
-
-Luego:
-
-``` bash
-cd /opt/hive/bin
-./hive
-```
-
-Ejemplos:
-
-``` sql
-SHOW DATABASES;
-SHOW TABLES;
-```
-
-Hive utiliza HDFS para almacenar los datos y el **Hive Metastore** para
-conservar la definición de bases de datos, tablas, columnas, tipos y
-ubicaciones.
-
-En esta versión el Metastore utiliza PostgreSQL con almacenamiento
-persistente.
-
-------------------------------------------------------------------------
-
-## Uso de MySQL
-
-Ingrese al contenedor:
-
-``` bash
-sudo docker exec -it database bash
-```
-
-Luego:
-
-``` bash
-mysql -h localhost -u root -p
-```
-
-Contraseña:
-
-``` text
-secret
-```
-
-------------------------------------------------------------------------
-
-## Uso de Spark con Scala
-
-Ingrese al Spark Master:
-
-``` bash
-sudo docker exec -it spark-master bash
-```
-
-Luego:
-
-``` bash
-cd /spark/bin
-./spark-shell
-```
-
-------------------------------------------------------------------------
-
-## Uso de PySpark
-
-Ingrese al Spark Master:
-
-``` bash
-sudo docker exec -it spark-master bash
-```
-
-Luego:
-
-``` bash
-cd /spark/bin
-./pyspark
-```
-
-------------------------------------------------------------------------
-
-## Uso de Kafka
-
-Ingrese al contenedor:
-
-``` bash
-sudo docker exec -it kafka bash
-```
-
-Luego:
-
-``` bash
-cd /usr/local/bin
-```
-
-Ejemplos básicos del entorno:
-
-``` bash
-./kafka-topics --create --zookeeper zookeeper:2181 \
-  --replication-factor 1 --partitions 1 --topic EJEMPLO
-
-./kafka-topics --list --zookeeper zookeeper:2181
-
-./kafka-console-producer \
-  --broker-list localhost:9092 \
-  --topic EJEMPLO
-
-./kafka-console-consumer \
-  --bootstrap-server localhost:9092 \
-  --from-beginning \
-  --topic EJEMPLO
-```
-
-------------------------------------------------------------------------
-
-## Persistencia: comprobación rápida
-
-Puede crear un archivo de prueba en HDFS:
-
-``` bash
-sudo docker exec namenode \
-  hdfs dfs -mkdir -p /prueba_persistencia
-
-sudo docker exec namenode \
-  sh -c 'echo "Este archivo debe sobrevivir a la recreación de los contenedores" > /tmp/persistencia.txt'
-
-sudo docker exec namenode \
-  hdfs dfs -put /tmp/persistencia.txt /prueba_persistencia/
-```
-
-Compruébelo:
-
-``` bash
-sudo docker exec namenode \
-  hdfs dfs -cat /prueba_persistencia/persistencia.txt
-```
-
-Después de ejecutar `docker compose down` y posteriormente `up -d`, el
-archivo debería continuar disponible mientras los volúmenes persistentes
-se conserven.
-
-------------------------------------------------------------------------
-
-## Consideraciones para AWS EC2
-
-Al desplegar esta infraestructura en AWS:
-
-1.  Configure `NIFI_PROXY_HOST` con la IP pública o DNS de la instancia.
-2.  Habilite en el Security Group únicamente los puertos necesarios.
-3.  Evite exponer indiscriminadamente todos los servicios a Internet.
-4.  Recuerde que los volúmenes Docker siguen residiendo sobre el
-    almacenamiento de la instancia.
-5.  Detener/iniciar una instancia no equivale a terminarla y recrearla.
-
-La persistencia de Docker no sustituye una estrategia de respaldo.
-
-------------------------------------------------------------------------
-
-## Solución de problemas
-
-### Ver estado de los contenedores
-
-``` bash
-sudo docker ps -a
-```
-
-### Revisar logs
-
-Ejemplo para NiFi:
-
-``` bash
-sudo docker logs nifi --tail 50
-```
-
-Ejemplo para Hive:
-
-``` bash
-sudo docker logs hive-server --tail 50
-```
-
-### Ver volúmenes
-
-``` bash
-sudo docker volume ls
-```
-
-### Problemas con Hue
-
-Video de apoyo:
-
-https://youtu.be/Ck4sRPa0o24
-
-### Trabajo con Sqoop
-
-Material complementario:
-
-https://youtu.be/hLJFzOAbY8Q
-
-------------------------------------------------------------------------
-
-## Arquitectura conceptual
-
-``` text
-                         Docker Compose
+Open-Meteo API ──HTTP──► productor_calidad_aire.py (anfitrión EC2, venv Python 3)
+                              │  1 evento JSON por (ciudad, hora), clave = ciudad_id
+                              ▼
+                     Kafka · tópico calidad_aire_cl (3 particiones)   [contenedor kafka]
                               │
-       ┌──────────────────────┼──────────────────────┐
-       │                      │                      │
-   Hadoop/HDFS              Hive                  Spark
-       │                      │
- ┌─────┴─────┐        ┌──────┴─────────┐
- │           │        │                │
-NameNode  DataNode  HiveServer2    Hive Metastore
-                                      │
-                                  PostgreSQL
-
-       ┌──────────────────────┬──────────────────────┐
-       │                      │                      │
-     Kafka                ZooKeeper                NiFi
-
-       ┌──────────────────────┬──────────────────────┐
-       │                      │                      │
-      Hue                  Zeppelin             StreamSets
+                              ▼
+   Spark Structured Streaming · captura_streaming.py                 [contenedor spark-master]
+     from_json + esquema explícito, validación, metadatos Kafka (partición/offset)
+                              │  JSON por línea, particionado por ciudad + checkpoint
+                              ▼
+   Volumen persistente  ./proyecto/datos  ⇄  /data/proyecto            [EC2 ⇄ Docker]
+                              │
+                              ▼
+   Spark batch · indicadores.py: limpieza, deduplicación (versión más reciente),
+     I1 excedencia PM2.5 · I2 exposición UV  ──►  resultados/*.json
+                              │
+                              ▼
+   publicar_sheets.py (Google Sheets API) ──► Google Sheets ──► Looker Studio
 ```
 
-------------------------------------------------------------------------
+## 3. Indicadores (calculados en Spark, no en Sheets ni Looker)
 
-## How to cite this repository
+| # | Indicador | Cálculo en Spark (`proyecto/spark/indicadores.py`) |
+|---|---|---|
+| I1 | **Excedencia diaria de PM2.5** | Promedio de 24 h por ciudad y día, considerando solo días con ≥ 18 h válidas. Se cuentan los días sobre la **guía OMS 2021 (15 µg/m³)** y sobre la **norma chilena (50 µg/m³)**, y se calculan el % de días sobre la guía OMS, el promedio del período y el nivel de episodio máximo. |
+| I2 | **Exposición a radiación UV muy alta** | Horas por día con **UV ≥ 8** (“muy alto”, OMS) y **UV ≥ 11** (“extremo”). Se calculan el promedio diario de horas ≥ 8, el % de horas diurnas con UV ≥ 8, el UV máximo y su categoría OMS. |
 
-If you use this infrastructure in research or technical work, please
-cite:
+**Tratamiento de inconsistencias:** se descartan los mensajes no parseables o sin claves. Los valores fuera de rango físico se anulan y se contabilizan. Los duplicados se eliminan con `row_number()` por `id_medicion`, conservando la captura más reciente, porque el modelo CAMS revisa sus valores. El resumen de cada corte queda en `resultados/resumen_corte`.
 
-López-Núñez, J. (2026).\
-*Hadoop Infrastructure for Big Data using Docker Compose* (Version
-2.0.0) \[Software\].\
-Zenodo. https://doi.org/10.5281/zenodo.22645069
+## 4. Estructura del repositorio
 
-For the repository as a whole and all versions, use the conceptual DOI:
-https://doi.org/10.5281/zenodo.18968437
+```
+docker-compose.yml               ← infraestructura del curso + volúmenes del proyecto en spark-master
+proyecto/
+├── productor/productor_calidad_aire.py   API → Kafka
+├── spark/captura_streaming.py            Kafka → JSON (Structured Streaming)
+├── spark/indicadores.py                  JSON → 2 indicadores → JSON (batch)
+├── publicacion/publicar_sheets.py        JSON → Google Sheets (+ CSV + verificación)
+├── scripts/                              00…07 paso a paso + pipeline_automatico.sh
+├── ejemplos_json/                        JSON reales producidos por Spark (copiados por 05_indicadores.sh)
+├── datos/                                volumen persistente (no versionado)
+├── requirements.txt
+└── .env.local.example                    plantilla de credenciales (el real no se versiona)
+docs/informe/informe_tecnico.pdf
+```
 
-------------------------------------------------------------------------
+## 5. Ejecución rápida (en la instancia EC2)
 
-## License
+```bash
+git clone https://github.com/<USUARIO>/Hadoop.git && cd Hadoop
+./proyecto/scripts/00_preparar_ec2.sh        # una vez: Docker, swap, venv (luego re-login SSH)
+./proyecto/scripts/01_levantar_infra.sh      # HDFS + ZooKeeper + Kafka + Spark
+./proyecto/scripts/02_crear_topico.sh        # tópico calidad_aire_cl (3 particiones)
 
-This project is distributed under the **GPL-2.0** license.
+# Terminal 1: captura continua (Ctrl+C para detener)
+./proyecto/scripts/03_captura_spark.sh
+# Terminal 2: productor (1 ciclo = 14 ciudades × ~200 horas)
+./proyecto/scripts/04_productor.sh
 
-------------------------------------------------------------------------
+./proyecto/scripts/05_indicadores.sh         # Spark calcula I1 e I2 → JSON
+./proyecto/scripts/06_publicar_sheets.sh --verificar   # JSON → Sheets y comparación
+./proyecto/scripts/07_verificar.sh           # evidencias: offsets, JSON, checkpoint, persistencia
+```
 
-## Additional information
+**Automatización completa** (API → … → Sheets, sin pasos manuales):
 
-Blog de Julio López-Núñez:\
-https://juliopezblog.wordpress.com/
+```bash
+./proyecto/scripts/pipeline_automatico.sh
+# opcional, cada 30 min con cron:
+# */30 * * * * /home/ubuntu/Hadoop/proyecto/scripts/pipeline_automatico.sh >> /home/ubuntu/pipeline.log 2>&1
+```
+
+## 6. Ubicación de los JSON (persistencia)
+
+| Contenido | Dentro de Docker (`spark-master`) | En el anfitrión EC2 |
+|---|---|---|
+| Eventos capturados | `/data/proyecto/eventos/ciudad_id=*/part-*.json` | `proyecto/datos/eventos/` |
+| Checkpoint streaming | `/data/proyecto/checkpoints/captura/` | `proyecto/datos/checkpoints/` |
+| Indicadores | `/data/proyecto/resultados/{indicador_pm25_ciudad, indicador_uv_ciudad, serie_diaria, resumen_corte}/part-*.json` | `proyecto/datos/resultados/` |
+| CSV para importación manual | n/a | `proyecto/datos/exportados/*.csv` |
+
+`/data/proyecto` es un *bind mount* de `./proyecto/datos`. Los archivos sobreviven a Ctrl+C, a `docker compose restart` y a `docker compose down`/`up`. Para extraerlos a otro equipo: `scp -i clave.pem -r ubuntu@<IP>:~/Hadoop/proyecto/datos/resultados .`
+
+## 7. Seguridad
+
+No se versionan credenciales: `.env.local`, la cuenta de servicio de Google y `*.pem` están en `.gitignore`. Las contraseñas de `hadoop-hive.env` son los valores docentes del repositorio original. El Security Group de EC2 solo abre el puerto 22, y opcionalmente 8080/3030 para la IP propia.
+
+## 8. Limitaciones
+
+Los datos de Open-Meteo son estimaciones del modelo CAMS (resolución aproximada de 40 km), no mediciones de estaciones del SINCA. Kafka funciona con un solo broker y factor de replicación 1. El dashboard se actualiza por corte: no es monitoreo en tiempo real. Más detalle en el informe.

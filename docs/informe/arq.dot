@@ -1,0 +1,28 @@
+digraph G {
+  rankdir=TB; fontname="Helvetica"; nodesep=0.3; ranksep=0.3;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#F5F7FA", color="#5B6B7F"];
+  edge [fontname="Helvetica", fontsize=8.5, color="#5B6B7F"];
+  api [label="Open-Meteo\nAir Quality API\n(CAMS, 14 ciudades)", fillcolor="#FFF4E0"];
+  subgraph cluster_ec2 { label="AWS EC2 · Ubuntu · t3.large (2 vCPU / 8 GiB)"; style="rounded,dashed"; color="#E07B00"; fontsize=10; fontname="Helvetica-Bold";
+    prod [label="Productor Python 3\n(venv anfitrión)\nproductor_calidad_aire.py"];
+    subgraph cluster_docker { label="Docker Compose · red net_pet (fork juliopez/Hadoop)"; style="rounded"; color="#2B6CB0"; fontsize=9.5;
+      kafka [label="Kafka (fast-data-dev)\ntópico calidad_aire_cl\n3 particiones · clave ciudad_id", fillcolor="#E6F0FA"];
+      cap [label="Spark 2.4 Structured Streaming\ncaptura_streaming.py\nfrom_json · validación · metadatos", fillcolor="#E8F5E9"];
+      ind [label="Spark 2.4 batch\nindicadores.py\nlimpieza · dedup · I1 · I2", fillcolor="#E8F5E9"];
+      zk [label="ZooKeeper · HDFS\n(base, no usados\nen el flujo)", fillcolor="#EEEEEE", fontcolor="#777777", color="#AAAAAA"];
+    }
+    vol [label="Volumen persistente\n./proyecto/datos ⇄ /data/proyecto\neventos · checkpoints · resultados JSON", shape=cylinder, fillcolor="#FFFDE7"];
+    pub [label="publicar_sheets.py\n(Sheets API, cuenta de servicio)\n+ CSV + verificación"];
+  }
+  sheets [label="Google Sheets\n5 pestañas", fillcolor="#E8F5E9"];
+  looker [label="Looker Studio\n3 visualizaciones", fillcolor="#E8F5E9"];
+  api -> prod [label="HTTPS GET\nJSON horario"];
+  prod -> kafka [label="JSON por\n(ciudad, hora)"];
+  kafka -> cap [label="readStream\nkafka:9092"];
+  cap -> vol [label="writeStream json\n+ checkpoint"];
+  vol -> ind [label="read.json"];
+  ind -> vol [label="4 salidas\nJSON"];
+  vol -> pub;
+  pub -> sheets [label="HTTPS"];
+  sheets -> looker [label="conector"];
+}

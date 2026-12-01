@@ -1,0 +1,7 @@
+# Dependencias Python 3 del anfitrion EC2 (entorno virtual ~/kafka-lab-venv)
+# Productor Kafka
+requests>=2.28
+kafka-python>=2.0.3   # 2.0.2 falla con Python 3.12 (Ubuntu 24.04)
+# Automatizacion JSON -> Google Sheets
+gspread>=6.0
+google-auth>=2.20
